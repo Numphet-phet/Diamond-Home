@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ระบบจัดการห้องพัก & แจ้งย้ายออก | Diamond Home</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2canvas for saving as PNG -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- Google Fonts: Prompt -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    body {
+      font-family: 'Prompt', sans-serif;
+      background-color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .app-container {
+      max-width: 460px;
+      margin: 0 auto;
+      min-height: 100vh;
+      background-color: #f8fafc;
+      box-shadow: 0 0 25px rgba(0, 0, 0, 0.08);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+    .hero-gradient {
+      background: linear-gradient(135deg, #059669 0%, #10b981 55%, #34d399 100%);
+    }
+    .modal-backdrop {
+      background-color: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(2px);
+    }
+    .tab-btn.active {
+      color: #059669;
+      border-bottom: 2.5px solid #059669;
+      background-color: #f0fdf4;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+  <div class="app-container">
+    <!-- Top Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+      <div class="px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center">
+            <i class="fa-solid fa-gem"></i>
+          </div>
+          <div>
+            <h1 class="text-sm font-bold text-slate-800 leading-tight">Diamond Home</h1>
+            <p class="text-[11px] text-slate-500">ระบบจัดการห้องพัก & แจ้งย้ายออก</p>
+          </div>
+        </div>
+        <button onclick="openModal('gsheetModal')" class="text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 hover:bg-emerald-100 transition">
+          <i class="fa-solid fa-table"></i>
+          <span>ตั้งค่า Sheets</span>
+        </button>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <div class="grid grid-cols-2 border-t border-slate-100 text-xs font-medium text-slate-500">
+        <button id="tabBtnMoveOut" onclick="switchTab('moveOut')" class="tab-btn active py-2.5 flex items-center justify-center gap-1.5 transition">
+          <i class="fa-solid fa-right-from-bracket"></i>
+          <span>แจ้งย้ายออก & คืนเงิน</span>
+        </button>
+        <button id="tabBtnOverview" onclick="switchTab('overview')" class="tab-btn py-2.5 flex items-center justify-center gap-1.5 transition">
+          <i class="fa-solid fa-door-open"></i>
+          <span>ภาพรวมห้องว่าง (<span id="headerVacantCount">0</span>)</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== TAB 1: MOVE OUT & REFUND ==================== -->
+    <main id="tabMoveOut" class="flex-1 p-4 pb-36 space-y-4 overflow-y-auto">
+      
+      <!-- Admin Mode Toggle (Not included in screenshot) -->
+      <div class="flex items-center justify-between bg-amber-50 border border-amber-200/80 rounded-xl px-3.5 py-2.5">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-user-shield text-amber-600 text-sm"></i>
+          <div>
+            <p class="text-xs font-medium text-amber-900">โหมดผู้ดูแล / เจ้าของหอ</p>
+            <p class="text-[11px] text-amber-700">เปิดเพื่อแก้เลขห้อง เลือกวัน/เดือน/ปี และตัวเลขต่างๆ</p>
+          </div>
+        </div>
+        <label class="relative inline-flex items-center cursor-pointer">
+          <input type="checkbox" id="adminToggle" class="sr-only peer" onchange="toggleAdminMode()">
+          <div class="w-10 h-5 bg-amber-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-600"></div>
+        </label>
+      </div>
+
+      <!-- Capture Area for PNG Image Export -->
+      <div id="captureArea" class="space-y-4 bg-[#f8fafc] rounded-2xl p-1">
+        <!-- Room Info Card (Editable in Admin Mode) -->
+        <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-xl bg-slate-100 flex items-center justify-center text-slate-600 text-lg">
+                <i class="fa-regular fa-building"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-bold text-slate-800" id="roomTitle">ห้อง 22/1</h2>
+                <p class="text-xs text-slate-500">วันที่ย้ายออก: <span id="moveOutDateText" class="font-medium text-slate-700">31 ต.ค. 2569</span></p>
+              </div>
+            </div>
+            <span class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium px-2.5 py-1 rounded-full">
+              อนุมัติย้ายออก
+            </span>
+          </div>
+
+          <!-- Editable Room & Date Fields (Visible in Admin Mode) -->
+          <div class="admin-only hidden pt-2.5 border-t border-dashed border-amber-200 grid grid-cols-2 gap-2 text-xs">
+            <div class="col-span-2">
+              <label class="block text-[11px] text-amber-800 mb-1">เลือกเลขห้อง (22, 22/1 - 22/13)</label>
+              <select id="selectRoomInput" onchange="onRoomSelectChange()" class="w-full border border-amber-300 rounded-lg px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400">
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-amber-800 mb-1">วันที่ย้ายออก</label>
+              <input type="date" id="moveOutDatePicker" value="2026-10-31" onchange="syncAllDates()" class="w-full border border-amber-300 rounded-lg px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400">
+            </div>
+            <div>
+              <label class="block text-[11px] text-amber-800 mb-1">กำหนดวันโอนเงินคืน</label>
+              <input type="date" id="refundDatePicker" value="2026-11-04" onchange="syncAllDates()" class="w-full border border-amber-300 rounded-lg px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400">
+            </div>
+          </div>
+        </div>
+
+        <!-- Refund Hero Card -->
+        <div class="hero-gradient rounded-2xl p-5 text-white text-center shadow-md relative overflow-hidden">
+          <div class="absolute -right-6 -top-6 w-24 h-24 bg-white/10 rounded-full"></div>
+          <div class="absolute -left-6 -bottom-6 w-20 h-20 bg-white/10 rounded-full"></div>
+          <p class="text-xs font-light opacity-95 mb-1">ยอดเงินคืนทั้งหมด</p>
+          <p class="text-4xl font-bold tracking-tight my-1" id="heroRefundAmount">฿1,531</p>
+          <p class="text-xs opacity-90 mt-1.5">โอนคืนภายในวันที่ <span id="refundDateText" class="font-medium underline decoration-white/50 underline-offset-2">4 พ.ย. 2569</span></p>
+          <div class="mt-3.5 inline-flex items-center gap-1.5 bg-white text-amber-700 text-[11px] font-medium px-3 py-1 rounded-full shadow-sm">
+            <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+            <span>รอการตรวจสอบและโอนเงิน</span>
+          </div>
+        </div>
+
+        <!-- Expense & Deposit Breakdown -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+          <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between cursor-pointer" onclick="toggleBreakdown()">
+            <h3 class="text-sm font-semibold text-slate-800">รายการหักค่าใช้จ่าย & เงินประกัน</h3>
+            <i id="breakdownChevron" class="fa-solid fa-chevron-up text-xs text-slate-400 transition-transform"></i>
+          </div>
+          
+          <div id="breakdownContent" class="p-4 space-y-3 text-sm">
+            <div class="flex items-center justify-between pb-2.5 border-b border-dashed border-slate-200">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span class="font-medium text-slate-700">เงินประกัน (ตามสัญญา)</span>
+              </div>
+              <div class="flex items-center gap-1">
+                <span class="font-semibold text-slate-800 display-val" id="depositDisplay">฿2,000</span>
+                <input type="number" id="depositInput" value="2000" min="0" class="admin-input hidden w-24 text-right px-2 py-1 text-xs border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400" oninput="recalculate()">
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-0.5">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                <span class="font-medium text-slate-700">รายการหักค่าใช้จ่าย</span>
+              </div>
+              <span class="font-semibold text-rose-600" id="totalExpenseTop">-฿469</span>
+            </div>
+
+            <div class="pl-4 space-y-3 text-xs text-slate-600">
+              <!-- 1. Electricity Round 1 -->
+              <div class="space-y-1">
+                <div class="flex items-center justify-between">
+                  <span>ค่าไฟฟ้า (<span id="elec1PeriodText">15 ก.ย. - 15 ต.ค. 2569</span>)</span>
+                  <div class="flex items-center">
+                    <span class="font-medium text-slate-700 display-val" id="elec1Display">฿26</span>
+                    <input type="number" id="elec1Input" value="26" min="0" class="admin-input hidden w-20 text-right px-2 py-1 text-xs border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400" oninput="recalculate()">
+                  </div>
+                </div>
+                <div class="admin-only hidden grid grid-cols-2 gap-1.5 bg-amber-50/70 p-2 rounded-lg border border-amber-200/70">
+                  <div>
+                    <span class="text-[10px] text-amber-800 block">ตั้งแต่วันที่</span>
+                    <input type="date" id="elec1Start" value="2026-09-15" onchange="syncAllDates()" class="w-full text-[11px] border border-amber-300 rounded px-1.5 py-1 bg-white">
+                  </div>
+                  <div>
+                    <span class="text-[10px] text-amber-800 block">ถึงวันที่</span>
+                    <input type="date" id="elec1End" value="2026-10-15" onchange="syncAllDates()" class="w-full text-[11px] border border-amber-300 rounded px-1.5 py-1 bg-white">
+                  </div>
+                </div>
+              </div>
+
+              <!-- 2. Water -->
+              <div class="space-y-1">
+                <div class="flex items-center justify-between">
+                  <span>ค่าน้ำประปา (<span id="waterPeriodText">ต.ค. 2569</span>)</span>
+                  <div class="flex items-center">
+                    <span class="font-medium text-slate-700 display-val" id="waterDisplay">฿43</span>
+                    <input type="number" id="waterInput" value="43" min="0" class="admin-input hidden w-20 text-right px-2 py-1 text-xs border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400" oninput="recalculate()">
+                  </div>
+                </div>
+                <div class="admin-only hidden bg-amber-50/70 p-2 rounded-lg border border-amber-200/70">
+                  <span class="text-[10px] text-amber-800 block mb-0.5">เลือกเดือนและปี</span>
+                  <input type="month" id="waterMonthPicker" value="2026-10" onchange="syncAllDates()" class="w-full text-[11px] border border-amber-300 rounded px-2 py-1 bg-white">
+                </div>
+              </div>
+
+              <!-- 3. Advance Electricity -->
+              <div class="space-y-1">
+                <div class="flex items-center justify-between">
+                  <span>ค่าไฟฟ้าล่วงหน้า (<span id="elec2PeriodText">15 - 31 ต.ค. 2569</span>)</span>
+                  <div class="flex items-center">
+                    <span class="font-medium text-slate-700 display-val" id="elec2Display">฿0</span>
+                    <input type="number" id="elec2Input" value="0" min="0" class="admin-input hidden w-20 text-right px-2 py-1 text-xs border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400" oninput="recalculate()">
+                  </div>
+                </div>
+                <div class="admin-only hidden grid grid-cols-2 gap-1.5 bg-amber-50/70 p-2 rounded-lg border border-amber-200/70">
+                  <div>
+                    <span class="text-[10px] text-amber-800 block">ตั้งแต่วันที่</span>
+                    <input type="date" id="elec2Start" value="2026-10-15" onchange="syncAllDates()" class="w-full text-[11px] border border-amber-300 rounded px-1.5 py-1 bg-white">
+                  </div>
+                  <div>
+                    <span class="text-[10px] text-amber-800 block">ถึงวันที่</span>
+                    <input type="date" id="elec2End" value="2026-10-31" onchange="syncAllDates()" class="w-full text-[11px] border border-amber-300 rounded px-1.5 py-1 bg-white">
+                  </div>
+                </div>
+              </div>
+
+              <!-- 4. Cleaning -->
+              <div class="flex items-center justify-between">
+                <span>ค่าทำความสะอาด (ตามสัญญา)</span>
+                <div class="flex items-center">
+                  <span class="font-medium text-slate-700 display-val" id="cleanDisplay">฿400</span>
+                  <input type="number" id="cleanInput" value="400" min="0" class="admin-input hidden w-20 text-right px-2 py-1 text-xs border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400" oninput="recalculate()">
+                </div>
+              </div>
+
+              <!-- 5. Damage -->
+              <div class="flex items-center justify-between">
+                <span>ค่าทรัพย์สินเสียหาย</span>
+                <div class="flex items-center">
+                  <span class="font-medium text-slate-700" id="damageDisplay">฿0</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-2.5 border-t border-slate-100">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+                <span class="font-semibold text-slate-800">รวมค่าใช้จ่ายค้างชำระ</span>
+              </div>
+              <span class="font-bold text-rose-600" id="totalExpenseBottom">฿469</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bank Account Card -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-slate-800">ข้อมูลบัญชีสำหรับรับเงินคืน</h3>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3.5 space-y-2 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-500">ธนาคาร</span>
+              <span class="font-semibold text-slate-800" id="bankNameDisplay">กรุงศรี (Krungsri)</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-500">ชื่อบัญชี</span>
+              <span class="font-semibold text-slate-800" id="accountNameDisplay">สมชาย รักดี</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-500">หมายเลขบัญชี</span>
+              <span class="font-semibold text-slate-800 tracking-wide" id="accountNumberDisplay">123-x-xxx89-0</span>
+            </div>
+          </div>
+          <button data-html2canvas-ignore="true" onclick="openModal('bankModal')" class="w-full py-2.5 border border-slate-200 hover:bg-slate-50 rounded-xl text-xs font-medium text-slate-700 transition">
+            <i class="fa-regular fa-pen-to-square mr-1.5"></i>แก้ไขข้อมูลบัญชี
+          </button>
+        </div>
+
+        <!-- Important Notes & Damage Inspection -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+          <h3 class="text-sm font-semibold text-slate-800">หมายเหตุสำคัญ</h3>
+          <div class="bg-slate-50 rounded-xl p-3.5 text-xs text-slate-600 space-y-2 leading-relaxed">
+            <p><span class="font-semibold text-slate-800">1.</span> รายการที่ 3 (ค่าไฟฟ้าล่วงหน้า) หลังจากหักค่าไฟฟ้าจริง จะแจ้งรายการค่าไฟและโอนเงินคืนส่วนที่เหลือให้ไม่เกินวันที่ <span class="font-semibold text-emerald-700" id="note1DateText">17 พ.ย. 2569</span></p>
+            
+            <!-- Editable Date for Note 1 (Visible in Admin Mode) -->
+            <div class="admin-only hidden py-2 border-y border-dashed border-amber-200">
+              <label class="block text-[10px] text-amber-800 mb-1">เลือกวันที่/เดือน/ปี แจ้งรายการค่าไฟ (หมายเหตุข้อที่ 1)</label>
+              <input type="date" id="note1DatePicker" value="2026-11-17" onchange="syncAllDates()" class="w-full text-[11px] border border-amber-300 rounded-lg px-2 py-1.5 bg-white">
+            </div>
+
+            <p><span class="font-semibold text-slate-800">2.</span> การตรวจสอบทรัพย์สินส่วนที่ 2 (รายการที่ 6) จะเข้าตรวจสอบหลังจากย้ายออก <span class="font-semibold text-slate-800">1-2 วัน</span></p>
+          </div>
+
+          <button data-html2canvas-ignore="true" onclick="openModal('damageModal')" class="w-full bg-white border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/30 rounded-xl p-3.5 flex items-center justify-between transition text-left">
+            <div>
+              <p class="text-xs font-semibold text-slate-800">ตรวจสอบทรัพย์สินเสียหาย</p>
+              <p class="text-[11px] text-slate-500 mt-0.5" id="damageStatusText">สถานะ: รอการเข้าตรวจ (1-2 วันหลังย้ายออก)</p>
+            </div>
+            <i class="fa-solid fa-chevron-right text-slate-400 text-xs"></i>
+          </button>
+        </div>
+      </div>
+      <!-- End Capture Area -->
+    </main>
+
+    <!-- ==================== TAB 2: ROOM OVERVIEW ==================== -->
+    <main id="tabOverview" class="hidden flex-1 p-4 pb-20 space-y-4 overflow-y-auto">
+      <!-- Summary KPI Cards -->
+      <div class="grid grid-cols-3 gap-2.5 text-center">
+        <div class="bg-white rounded-2xl p-3 border border-slate-100 shadow-sm">
+          <p class="text-[11px] text-slate-500">ทั้งหมด</p>
+          <p class="text-xl font-bold text-slate-800 mt-0.5" id="statTotal">14</p>
+        </div>
+        <div class="bg-emerald-50 rounded-2xl p-3 border border-emerald-200/70 shadow-sm">
+          <p class="text-[11px] text-emerald-700">ห้องว่าง</p>
+          <p class="text-xl font-bold text-emerald-700 mt-0.5" id="statVacant">0</p>
+        </div>
+        <div class="bg-sky-50 rounded-2xl p-3 border border-sky-200/70 shadow-sm">
+          <p class="text-[11px] text-sky-700">มีผู้เช่า</p>
+          <p class="text-xl font-bold text-sky-700 mt-0.5" id="statOccupied">0</p>
+        </div>
+      </div>
+
+      <!-- Moving Out Banner -->
+      <div class="bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
+        <div class="flex items-center gap-2 text-amber-800">
+          <i class="fa-solid fa-clock-rotate-left"></i>
+          <span>ห้องที่แจ้งย้ายออกล่วงหน้า:</span>
+        </div>
+        <span class="font-bold text-amber-900"><span id="statMovingOut">0</span> ห้อง</span>
+      </div>
+
+      <!-- Filter Buttons -->
+      <div class="flex gap-1.5 overflow-x-auto pb-1 text-xs">
+        <button onclick="setRoomFilter('all')" id="filterAll" class="filter-btn px-3 py-1.5 rounded-full bg-slate-800 text-white font-medium whitespace-nowrap">ทั้งหมด</button>
+        <button onclick="setRoomFilter('vacant')" id="filterVacant" class="filter-btn px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 whitespace-nowrap">ห้องว่าง</button>
+        <button onclick="setRoomFilter('occupied')" id="filterOccupied" class="filter-btn px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 whitespace-nowrap">มีผู้เช่า</button>
+        <button onclick="setRoomFilter('moving_out')" id="filterMovingOut" class="filter-btn px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 whitespace-nowrap">แจ้งย้ายออก</button>
+      </div>
+
+      <!-- Room List Container -->
+      <div id="roomListContainer" class="space-y-2.5"></div>
+    </main>
+
+    <!-- Sticky Bottom Action Bar (Only visible on Tab 1) -->
+    <footer id="moveOutFooter" class="bg-white border-t border-slate-200 p-3.5 space-y-2 sticky bottom-0 z-20 max-w-[460px] w-full">
+      <button onclick="saveAsImage()" id="saveImgBtn" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-sm font-medium shadow-sm transition flex items-center justify-center gap-2">
+        <i class="fa-solid fa-image"></i>
+        <span>บันทึกรูปภาพ (ส่ง LINE ผู้เช่า)</span>
+      </button>
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="openModal('confirmModal')" class="w-full bg-slate-800 hover:bg-slate-900 text-white py-2.5 rounded-xl text-xs font-medium shadow-sm transition">
+          ยืนยัน & ส่ง Sheets
+        </button>
+        <button onclick="openModal('appointmentModal')" class="w-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 py-2.5 rounded-xl text-xs font-medium transition">
+          นัดหมายคืนกุญแจ
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- MODAL: Google Sheets Settings -->
+  <div id="gsheetModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl w-full max-w-sm p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold text-slate-800">เชื่อมต่อ Google Sheets</h3>
+        <button onclick="closeModal('gsheetModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="space-y-2 text-xs text-slate-600">
+        <p>นำ URL จาก <b>Google Apps Script (Web App)</b> มาวางด้านล่าง เพื่อให้แอปบันทึกข้อมูลแจ้งย้ายออกและอัปเดตสถานะห้องไปยัง Google Sheets อัตโนมัติ</p>
+        <input type="url" id="gsheetUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+      </div>
+      <div class="flex gap-2">
+        <button onclick="closeModal('gsheetModal')" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-600">ยกเลิก</button>
+        <button onclick="saveGsheetUrl()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700">บันทึก URL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Edit Bank Account -->
+  <div id="bankModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl w-full max-w-sm p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold text-slate-800">แก้ไขข้อมูลบัญชีรับเงินคืน</h3>
+        <button onclick="closeModal('bankModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-600 mb-1">ธนาคาร</label>
+          <select id="editBankName" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="กรุงศรี (Krungsri)">กรุงศรี (Krungsri)</option>
+            <option value="กสิกรไทย (KBank)">กสิกรไทย (KBank)</option>
+            <option value="ไทยพาณิชย์ (SCB)">ไทยพาณิชย์ (SCB)</option>
+            <option value="กรุงไทย (KTB)">กรุงไทย (KTB)</option>
+            <option value="กรุงเทพ (BBL)">กรุงเทพ (BBL)</option>
+            <option value="พร้อมเพย์ (PromptPay)">พร้อมเพย์ (PromptPay)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-600 mb-1">ชื่อบัญชี</label>
+          <input type="text" id="editAccountName" value="สมชาย รักดี" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+        <div>
+          <label class="block text-slate-600 mb-1">หมายเลขบัญชี</label>
+          <input type="text" id="editAccountNumber" value="123-x-xxx89-0" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button onclick="closeModal('bankModal')" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-600">ยกเลิก</button>
+        <button onclick="saveBankInfo()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-xs font-medium text-white hover:bg-emerald-700">บันทึกข้อมูล</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Damage Inspection Table -->
+  <div id="damageModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl w-full max-w-sm p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold text-slate-800">รายการทรัพย์สินเสียหาย</h3>
+        <button onclick="closeModal('damageModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div id="damageList" class="space-y-2 max-h-52 overflow-y-auto text-xs">
+        <p class="text-center text-slate-400 py-4">ยังไม่มีรายการทรัพย์สินเสียหาย</p>
+      </div>
+      <div class="border-t border-slate-100 pt-3 space-y-2">
+        <p class="text-xs font-medium text-slate-700">เพิ่มรายการตรวจสอบ</p>
+        <div class="flex gap-2">
+          <input type="text" id="newDamageName" placeholder="เช่น รีโมทแอร์ชำรุด" class="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <input type="number" id="newDamageCost" placeholder="บาท" min="0" class="w-20 border border-slate-300 rounded-xl px-2.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+        <button onclick="addDamageItem()" class="w-full py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl text-xs font-medium transition">
+          <i class="fa-solid fa-plus mr-1"></i>เพิ่มรายการ
+        </button>
+      </div>
+      <button onclick="closeModal('damageModal')" class="w-full py-2.5 rounded-xl bg-slate-800 text-white text-xs font-medium">ปิดหน้าต่าง</button>
+    </div>
+  </div>
+
+  <!-- MODAL: Confirm Move Out -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl w-full max-w-sm p-5 shadow-xl text-center space-y-3.5">
+      <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto text-xl">
+        <i class="fa-solid fa-check"></i>
+      </div>
+      <h3 class="text-base font-semibold text-slate-800">ยืนยันข้อมูลแจ้งย้ายออก?</h3>
+      <p class="text-xs text-slate-500 leading-relaxed">
+        ระบบจะอัปเดตสถานะห้อง <span class="font-semibold text-slate-800" id="confirmRoomText">22/1</span> เป็น <b>"แจ้งย้ายออก"</b> และสรุปยอดเงินคืน <span class="font-semibold text-emerald-600" id="confirmRefundText">฿1,531</span>
+      </p>
+      <div class="flex gap-2 pt-2">
+        <button onclick="closeModal('confirmModal')" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-600">ยกเลิก</button>
+        <button onclick="submitMoveOut()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700">ยืนยันส่งข้อมูล</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Key Handover Appointment -->
+  <div id="appointmentModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white rounded-2xl w-full max-w-sm p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold text-slate-800">นัดหมายส่งมอบกุญแจ</h3>
+        <button onclick="closeModal('appointmentModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-600 mb-1">วันที่ต้องการคืนกุญแจ</label>
+          <input type="date" id="apptDate" value="2026-10-31" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+        <div>
+          <label class="block text-slate-600 mb-1">ช่วงเวลา</label>
+          <select id="apptTime" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option>09:00 - 11:00 น.</option>
+            <option>13:00 - 15:00 น.</option>
+            <option>16:00 - 18:00 น.</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-600 mb-1">หมายเหตุเพิ่มเติม</label>
+          <input type="text" id="apptNote" placeholder="เช่น ฝากกุญแจไว้ที่กล่องรับ" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="closeModal('appointmentModal')" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-600">ยกเลิก</button>
+        <button onclick="saveAppointment()" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-white text-xs font-medium hover:bg-slate-900">ยืนยันนัดหมาย</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY_ROOMS = 'diamond_home_rooms_v1';
+    const STORAGE_KEY_GSHEET = 'diamond_home_gsheet_url';
+    const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+    // Rooms: 22, 22/1, 22/2, ..., 22/13 (14 rooms total)
+    const defaultRooms = [
+      { id: '22', status: 'occupied', note: '' },
+      { id: '22/1', status: 'moving_out', note: 'ย้ายออก 31 ต.ค. 2569' },
+      { id: '22/2', status: 'occupied', note: '' },
+      { id: '22/3', status: 'vacant', note: 'พร้อมเข้าอยู่' },
+      { id: '22/4', status: 'occupied', note: '' },
+      { id: '22/5', status: 'occupied', note: '' },
+      { id: '22/6', status: 'vacant', note: 'ทำความสะอาดแล้ว' },
+      { id: '22/7', status: 'occupied', note: '' },
+      { id: '22/8', status: 'occupied', note: '' },
+      { id: '22/9', status: 'occupied', note: '' },
+      { id: '22/10', status: 'occupied', note: '' },
+      { id: '22/11', status: 'occupied', note: '' },
+      { id: '22/12', status: 'occupied', note: '' },
+      { id: '22/13', status: 'occupied', note: '' }
+    ];
+
+    let rooms = JSON.parse(localStorage.getItem(STORAGE_KEY_ROOMS)) || defaultRooms;
+    let currentRoomId = '22/1';
+    let currentFilter = 'all';
+    let damageItems = [];
+
+    function saveRooms() {
+      localStorage.setItem(STORAGE_KEY_ROOMS, JSON.stringify(rooms));
+    }
+
+    function formatBaht(num) {
+      return '฿' + Number(num || 0).toLocaleString('th-TH');
+    }
+
+    function formatThaiDate(isoDate) {
+      if (!isoDate) return '-';
+      const [y, m, d] = isoDate.split('-').map(Number);
+      if (!y || !m || !d) return isoDate;
+      return `${d} ${THAI_MONTHS_SHORT[m - 1]} ${y + 543}`;
+    }
+
+    function formatThaiMonthYear(isoMonth) {
+      if (!isoMonth) return '-';
+      const [y, m] = isoMonth.split('-').map(Number);
+      if (!y || !m) return isoMonth;
+      return `${THAI_MONTHS_SHORT[m - 1]} ${y + 543}`;
+    }
+
+    function syncAllDates() {
+      document.getElementById('moveOutDateText').innerText = formatThaiDate(document.getElementById('moveOutDatePicker').value);
+      document.getElementById('refundDateText').innerText = formatThaiDate(document.getElementById('refundDatePicker').value);
+      document.getElementById('note1DateText').innerText = formatThaiDate(document.getElementById('note1DatePicker').value);
+
+      const e1s = formatThaiDate(document.getElementById('elec1Start').value);
+      const e1e = formatThaiDate(document.getElementById('elec1End').value);
+      document.getElementById('elec1PeriodText').innerText = `${e1s} - ${e1e}`;
+
+      document.getElementById('waterPeriodText').innerText = formatThaiMonthYear(document.getElementById('waterMonthPicker').value);
+
+      const e2s = formatThaiDate(document.getElementById('elec2Start').value);
+      const e2e = formatThaiDate(document.getElementById('elec2End').value);
+      document.getElementById('elec2PeriodText').innerText = `${e2s} - ${e2e}`;
+    }
+
+    function initApp() {
+      const savedUrl = localStorage.getItem(STORAGE_KEY_GSHEET) || '';
+      document.getElementById('gsheetUrlInput').value = savedUrl;
+
+      const select = document.getElementById('selectRoomInput');
+      select.innerHTML = rooms.map(r => `<option value="${r.id}" ${r.id === currentRoomId ? 'selected' : ''}>ห้อง ${r.id}</option>`).join('');
+
+      syncAllDates();
+      renderRoomsOverview();
+      recalculate();
+    }
+
+    function switchTab(tabName) {
+      const isMoveOut = tabName === 'moveOut';
+      document.getElementById('tabMoveOut').classList.toggle('hidden', !isMoveOut);
+      document.getElementById('moveOutFooter').classList.toggle('hidden', !isMoveOut);
+      document.getElementById('tabOverview').classList.toggle('hidden', isMoveOut);
+
+      document.getElementById('tabBtnMoveOut').classList.toggle('active', isMoveOut);
+      document.getElementById('tabBtnOverview').classList.toggle('active', !isMoveOut);
+    }
+
+    function toggleAdminMode() {
+      const isAdmin = document.getElementById('adminToggle').checked;
+      document.querySelectorAll('.admin-input').forEach(el => el.classList.toggle('hidden', !isAdmin));
+      document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin));
+      document.querySelectorAll('.display-val').forEach(el => el.classList.toggle('hidden', isAdmin));
+    }
+
+    function onRoomSelectChange() {
+      currentRoomId = document.getElementById('selectRoomInput').value;
+      document.getElementById('roomTitle').innerText = 'ห้อง ' + currentRoomId;
+      document.getElementById('confirmRoomText').innerText = currentRoomId;
+    }
+
+    function openMoveOutForRoom(roomId) {
+      currentRoomId = roomId;
+      document.getElementById('selectRoomInput').value = roomId;
+      document.getElementById('roomTitle').innerText = 'ห้อง ' + roomId;
+      document.getElementById('confirmRoomText').innerText = roomId;
+      switchTab('moveOut');
+    }
+
+    function toggleBreakdown() {
+      document.getElementById('breakdownContent').classList.toggle('hidden');
+      document.getElementById('breakdownChevron').classList.toggle('rotate-180');
+    }
+
+    function recalculate() {
+      const deposit = Number(document.getElementById('depositInput').value) || 0;
+      const elec1 = Number(document.getElementById('elec1Input').value) || 0;
+      const water = Number(document.getElementById('waterInput').value) || 0;
+      const elec2 = Number(document.getElementById('elec2Input').value) || 0;
+      const clean = Number(document.getElementById('cleanInput').value) || 0;
+      const damageTotal = damageItems.reduce((sum, item) => sum + item.cost, 0);
+
+      const totalExpense = elec1 + water + elec2 + clean + damageTotal;
+      const refund = deposit - totalExpense;
+
+      document.getElementById('depositDisplay').innerText = formatBaht(deposit);
+      document.getElementById('elec1Display').innerText = formatBaht(elec1);
+      document.getElementById('waterDisplay').innerText = formatBaht(water);
+      document.getElementById('elec2Display').innerText = formatBaht(elec2);
+      document.getElementById('cleanDisplay').innerText = formatBaht(clean);
+      document.getElementById('damageDisplay').innerText = formatBaht(damageTotal);
+
+      document.getElementById('totalExpenseTop').innerText = '-' + formatBaht(totalExpense);
+      document.getElementById('totalExpenseBottom').innerText = formatBaht(totalExpense);
+      document.getElementById('heroRefundAmount').innerText = formatBaht(refund);
+      document.getElementById('confirmRefundText').innerText = formatBaht(refund);
+    }
+
+    // Save as PNG Image
+    async function saveAsImage() {
+      const adminToggle = document.getElementById('adminToggle');
+      const wasAdmin = adminToggle.checked;
+      if (wasAdmin) {
+        adminToggle.checked = false;
+        toggleAdminMode();
+      }
+
+      const btn = document.getElementById('saveImgBtn');
+      const originalHtml = btn.innerHTML;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>กำลังสร้างรูปภาพ...</span>';
+      btn.disabled = true;
+
+      try {
+        const element = document.getElementById('captureArea');
+        const canvas = await html2canvas(element, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#f8fafc',
+          logging: false
+        });
+        const link = document.createElement('a');
+        const safeRoom = currentRoomId.replace('/', '-');
+        link.download = `DiamondHome_ย้ายออก_ห้อง_${safeRoom}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      } catch (err) {
+        alert('ไม่สามารถบันทึกรูปภาพได้: ' + err.message);
+      } finally {
+        btn.innerHTML = originalHtml;
+        btn.disabled = false;
+        if (wasAdmin) {
+          adminToggle.checked = true;
+          toggleAdminMode();
+        }
+      }
+    }
+
+    // Room Overview Logic
+    function setRoomFilter(filter) {
+      currentFilter = filter;
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.className = 'filter-btn px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 whitespace-nowrap';
+      });
+      const activeId = filter === 'all' ? 'filterAll' : filter === 'vacant' ? 'filterVacant' : filter === 'occupied' ? 'filterOccupied' : 'filterMovingOut';
+      document.getElementById(activeId).className = 'filter-btn px-3 py-1.5 rounded-full bg-slate-800 text-white font-medium whitespace-nowrap';
+      renderRoomsOverview();
+    }
+
+    function changeRoomStatus(roomId, newStatus) {
+      const room = rooms.find(r => r.id === roomId);
+      if (!room) return;
+      room.status = newStatus;
+      if (newStatus === 'vacant') room.note = 'ห้องว่างพร้อมเข้าอยู่';
+      if (newStatus === 'occupied') room.note = '';
+      if (newStatus === 'moving_out') room.note = 'แจ้งย้ายออกล่วงหน้า';
+      saveRooms();
+      renderRoomsOverview();
+    }
+
+    function renderRoomsOverview() {
+      const total = rooms.length;
+      const vacantCount = rooms.filter(r => r.status === 'vacant').length;
+      const occupiedCount = rooms.filter(r => r.status === 'occupied').length;
+      const movingOutCount = rooms.filter(r => r.status === 'moving_out').length;
+
+      document.getElementById('statTotal').innerText = total;
+      document.getElementById('statVacant').innerText = vacantCount;
+      document.getElementById('statOccupied').innerText = occupiedCount;
+      document.getElementById('statMovingOut').innerText = movingOutCount;
+      document.getElementById('headerVacantCount').innerText = vacantCount;
+
+      const filtered = currentFilter === 'all' ? rooms : rooms.filter(r => r.status === currentFilter);
+      const container = document.getElementById('roomListContainer');
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400 border border-slate-100">ไม่มีห้องในหมวดหมู่นี้</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(r => {
+        let badge = '';
+        let borderClass = 'border-slate-100';
+        if (r.status === 'vacant') {
+          badge = `<span class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-medium px-2 py-0.5 rounded-full">ว่าง</span>`;
+          borderClass = 'border-emerald-200/80';
+        } else if (r.status === 'moving_out') {
+          badge = `<span class="bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-medium px-2 py-0.5 rounded-full">แจ้งย้ายออก</span>`;
+          borderClass = 'border-amber-200/80';
+        } else {
+          badge = `<span class="bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-medium px-2 py-0.5 rounded-full">มีผู้เช่า</span>`;
+        }
+
+        return `
+          <div class="bg-white rounded-2xl p-3.5 border ${borderClass} shadow-sm flex items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-bold text-slate-800">ห้อง ${r.id}</span>
+                ${badge}
+              </div>
+              <p class="text-[11px] text-slate-500 mt-0.5">${r.note || 'สถานะปกติ'}</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <select onchange="changeRoomStatus('${r.id}', this.value)" class="text-[11px] border border-slate-200 rounded-lg px-2 py-1.5 bg-slate-50 focus:outline-none">
+                <option value="occupied" ${r.status === 'occupied' ? 'selected' : ''}>มีผู้เช่า</option>
+                <option value="vacant" ${r.status === 'vacant' ? 'selected' : ''}>ว่าง</option>
+                <option value="moving_out" ${r.status === 'moving_out' ? 'selected' : ''}>แจ้งย้ายออก</option>
+              </select>
+              <button onclick="openMoveOutForRoom('${r.id}')" class="text-[11px] bg-slate-800 text-white px-2.5 py-1.5 rounded-lg hover:bg-slate-900 transition" title="เปิดหน้าแจ้งย้ายออก">
+                ย้ายออก
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Modal & Form Functions
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+      document.getElementById(id).classList.add('flex');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+      document.getElementById(id).classList.remove('flex');
+    }
+
+    function saveGsheetUrl() {
+      const url = document.getElementById('gsheetUrlInput').value.trim();
+      localStorage.setItem(STORAGE_KEY_GSHEET, url);
+      closeModal('gsheetModal');
+      alert(url ? 'บันทึก URL ของ Google Sheets เรียบร้อยแล้ว!' : 'ล้างค่า URL เรียบร้อยแล้ว');
+    }
+
+    function saveBankInfo() {
+      document.getElementById('bankNameDisplay').innerText = document.getElementById('editBankName').value;
+      document.getElementById('accountNameDisplay').innerText = document.getElementById('editAccountName').value;
+      document.getElementById('accountNumberDisplay').innerText = document.getElementById('editAccountNumber').value;
+      closeModal('bankModal');
+    }
+
+    function addDamageItem() {
+      const nameInput = document.getElementById('newDamageName');
+      const costInput = document.getElementById('newDamageCost');
+      const name = nameInput.value.trim();
+      const cost = Number(costInput.value) || 0;
+      if (!name) return alert('กรุณากรอกชื่อรายการทรัพย์สินเสียหาย');
+      damageItems.push({ name, cost });
+      nameInput.value = '';
+      costInput.value = '';
+      renderDamageList();
+      recalculate();
+    }
+
+    function removeDamageItem(index) {
+      damageItems.splice(index, 1);
+      renderDamageList();
+      recalculate();
+    }
+
+    function renderDamageList() {
+      const list = document.getElementById('damageList');
+      const statusText = document.getElementById('damageStatusText');
+      if (damageItems.length === 0) {
+        list.innerHTML = '<p class="text-center text-slate-400 py-4">ยังไม่มีรายการทรัพย์สินเสียหาย</p>';
+        statusText.innerText = 'สถานะ: รอการเข้าตรวจ (1-2 วันหลังย้ายออก)';
+        return;
+      }
+      list.innerHTML = damageItems.map((item, idx) => `
+        <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+          <div>
+            <p class="font-medium text-slate-800">${item.name}</p>
+            <p class="text-[11px] text-rose-600">${formatBaht(item.cost)}</p>
+          </div>
+          <button onclick="removeDamageItem(${idx})" class="text-slate-400 hover:text-rose-500 p-1">
+            <i class="fa-regular fa-trash-can"></i>
+          </button>
+        </div>
+      `).join('');
+      statusText.innerText = `บันทึกแล้ว ${damageItems.length} รายการ (กดเพื่อดู/แก้ไข)`;
+    }
+
+    async function submitMoveOut() {
+      closeModal('confirmModal');
+
+      const room = rooms.find(r => r.id === currentRoomId);
+      if (room) {
+        room.status = 'moving_out';
+        room.note = 'ย้ายออก ' + document.getElementById('moveOutDateText').innerText;
+        saveRooms();
+        renderRoomsOverview();
+      }
+
+      const payload = {
+        action: 'move_out',
+        room: currentRoomId,
+        moveOutDate: document.getElementById('moveOutDateText').innerText,
+        refundDate: document.getElementById('refundDateText').innerText,
+        note1Date: document.getElementById('note1DateText').innerText,
+        elec1Period: document.getElementById('elec1PeriodText').innerText,
+        elec1: Number(document.getElementById('elec1Input').value) || 0,
+        waterPeriod: document.getElementById('waterPeriodText').innerText,
+        water: Number(document.getElementById('waterInput').value) || 0,
+        elec2Period: document.getElementById('elec2PeriodText').innerText,
+        elec2: Number(document.getElementById('elec2Input').value) || 0,
+        clean: Number(document.getElementById('cleanInput').value) || 0,
+        deposit: Number(document.getElementById('depositInput').value) || 0,
+        damageTotal: damageItems.reduce((s, i) => s + i.cost, 0),
+        refundAmount: document.getElementById('heroRefundAmount').innerText,
+        bankName: document.getElementById('bankNameDisplay').innerText,
+        accountName: document.getElementById('accountNameDisplay').innerText,
+        accountNumber: document.getElementById('accountNumberDisplay').innerText
+      };
+
+      const gsheetUrl = localStorage.getItem(STORAGE_KEY_GSHEET);
+      if (gsheetUrl) {
+        try {
+          await fetch(gsheetUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          alert(`บันทึกและส่งข้อมูลห้อง ${currentRoomId} ไปยัง Google Sheets เรียบร้อยแล้ว!`);
+        } catch (err) {
+          alert(`บันทึกในเครื่องแล้ว (แต่ส่ง Google Sheets ไม่สำเร็จ: ${err.message})`);
+        }
+      } else {
+        alert(`บันทึกการแจ้งย้ายออกห้อง ${currentRoomId} เรียบร้อยแล้ว! (อัปเดตสถานะในแท็บภาพรวมแล้ว)`);
+      }
+    }
+
+    function saveAppointment() {
+      const date = document.getElementById('apptDate').value;
+      const time = document.getElementById('apptTime').value;
+      closeModal('appointmentModal');
+      alert(`นัดหมายส่งมอบกุญแจห้อง ${currentRoomId} สำเร็จ\nวันที่: ${date}\nเวลา: ${time}`);
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
